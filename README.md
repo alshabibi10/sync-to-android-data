@@ -13,7 +13,7 @@ Since Android 11, the `Android/data` directory has been locked down by the new s
 1.  Go to the [**latest release**](https://github.com/kamren-zirger/sync-to-android-data/releases/latest).
 2.  Download `sync-to-android-data.apk`.
 3.  Install the APK on your Android device.
-4.  Use the built-in wizard to setup the app, including installation of Shizuku and all other prerequisites.
+4.  Use the built-in wizard to set up the app, including installation of Shizuku and all other prerequisites.
 
 ## ⚙️ How it Works
 
