@@ -61,11 +61,32 @@ jobs:
               anchor, anchor + additions, 1
           )
 
+          # Ignore non-fullscreen Samsung Launcher overlays
+          launcher_anchor = "val isFullScreen = event.isFullScreen"
+
+          launcher_patch = '''
+              if (packageName == "com.sec.android.app.launcher" && !isFullScreen) {
+                  AppLogger.e(TAG, "Samsung Launcher overlay ignored: $className", applicationContext)
+                  return
+              }
+          '''
+
+          assert source.count(launcher_anchor) == 1, \
+              "Launcher patch location not found"
+
+          source = source.replace(
+              launcher_anchor,
+              launcher_anchor + launcher_patch,
+              1
+          )
+
           service.write_text(source)
 
           for package in packages:
               print("Verified ignored package:", package)
               assert '"' + package + '"' in source
+
+          assert "Samsung Launcher overlay ignored" in source
 
           old_id = "com.kamrenzirger.synctoandroiddata"
           new_id = old_id + ".samsungfix"
@@ -108,7 +129,8 @@ jobs:
           assert new_binding in helper.read_text()
 
           print("Shizuku UserService binding corrected")
-          print("Samsung patch applied successfully")
+          print("Samsung Launcher overlay filter applied")
+          print("Samsung v3 patch applied successfully")
           PY
 
           git diff
@@ -125,18 +147,18 @@ jobs:
         run: |
           mkdir -p output
           cp app/build/outputs/apk/debug/app-debug.apk \
-            output/Sync-To-Android-Data-Samsung-Fix-v2.apk
+            output/Sync-To-Android-Data-Samsung-Fix-v3.apk
 
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" \
             verify --verbose \
-            output/Sync-To-Android-Data-Samsung-Fix-v2.apk
+            output/Sync-To-Android-Data-Samsung-Fix-v3.apk
 
           sha256sum output/*.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Samsung-Fixed-APK-v2
+          name: Samsung-Fixed-APK-v3
           path: output/*.apk
           if-no-files-found: error
           retention-days: 30
