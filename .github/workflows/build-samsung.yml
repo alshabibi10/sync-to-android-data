@@ -1,0 +1,120 @@
+name: Build Samsung Patched APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.4.1'
+
+      - name: Apply Samsung compatibility patch
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          service = Path(
+              "app/src/main/java/com/kamrenzirger/"
+              "synctoandroiddata/service/"
+              "SyncAccessibilityService.kt"
+          )
+
+          packages = [
+              "com.samsung.android.sidegesturepad",
+              "com.samsung.android.game.gamelab",
+              "com.samsung.android.perf_z",
+              "com.samsung.android.app.cocktailbarservice",
+              "com.samsung.android.app.smartcapture"
+          ]
+
+          source = service.read_text()
+          anchor = "val ignoredList = listOf("
+
+          assert source.count(anchor) == 1, \
+              "Ignored list not found or changed"
+
+          additions = "".join(
+              '\n            "' + p + '",'
+              for p in packages
+              if '"' + p + '"' not in source
+          )
+
+          source = source.replace(
+              anchor, anchor + additions, 1
+          )
+
+          service.write_text(source)
+
+          for package in packages:
+              print("Verified ignored package:", package)
+              assert '"' + package + '"' in source
+
+          gradle = Path("app/build.gradle.kts")
+          config = gradle.read_text()
+
+          old = 'applicationId = "com.kamrenzirger.synctoandroiddata"'
+          new = 'applicationId = "com.kamrenzirger.synctoandroiddata.samsungfix"'
+
+          assert config.count(old) == 1
+          gradle.write_text(config.replace(old, new, 1))
+
+          strings = Path("app/src/main/res/values/strings.xml")
+          labels = strings.read_text()
+
+          old_label = '<string name="app_name">Sync To Android Data</string>'
+          new_label = '<string name="app_name">Sync To Android Data Samsung Fix</string>'
+
+          assert labels.count(old_label) == 1
+          strings.write_text(
+              labels.replace(old_label, new_label, 1)
+          )
+
+          print("Samsung patch applied successfully")
+          PY
+
+          git diff
+
+      - name: Install Android SDK
+        run: |
+          sdkmanager "platforms;android-36.1" "build-tools;36.0.0"
+
+      - name: Build signed debug APK
+        run: |
+          gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Prepare APK
+        run: |
+          mkdir -p output
+          cp app/build/outputs/apk/debug/app-debug.apk \
+            output/Sync-To-Android-Data-Samsung-Fix.apk
+
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" \
+            verify --verbose \
+            output/Sync-To-Android-Data-Samsung-Fix.apk
+
+          sha256sum output/*.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Samsung-Fixed-APK
+          path: output/*.apk
+          if-no-files-found: error
+          retention-days: 30
